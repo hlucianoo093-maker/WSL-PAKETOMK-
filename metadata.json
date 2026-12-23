@@ -1,0 +1,6 @@
+{
+  "name": "PakoFlow WMS",
+  "description": "Sistem menaxhimi magazine (WMS) për paketimin dhe dërgimin e porosive të shumë dyqaneve online.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

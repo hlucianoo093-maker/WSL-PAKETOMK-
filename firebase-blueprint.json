@@ -1,0 +1,372 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profili i përdoruesit (admin/operator i magazinës ose biznes klient i regjistruar).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "warehouseName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["client", "operator", "admin"] },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "channels": { "type": "array", "description": "Kanalet online të biznesit (max 6)" },
+        "defaultCourier": { "type": "string", "maxLength": 80 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "warehouseOwnerId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "ClientBusiness": {
+      "title": "ClientBusiness",
+      "description": "Dyqani online klient që përdor shërbimin e magazinimit dhe paketimit.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "businessUid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "channels": { "type": "array", "description": "Lista e platformave të lidhura (max 6)" },
+        "defaultCourier": { "type": "string", "maxLength": 80 },
+        "basePackFee": { "type": "number" },
+        "extraItemFee": { "type": "number" },
+        "storageFeePerUnit": { "type": "number" },
+        "boxFeeSmall": { "type": "number" },
+        "boxFeeMedium": { "type": "number" },
+        "boxFeeLarge": { "type": "number" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "email", "phone", "channels", "defaultCourier", "basePackFee", "extraItemFee", "storageFeePerUnit", "boxFeeSmall", "boxFeeMedium", "boxFeeLarge", "active", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Produkt në magazinë i lidhur me një klient të caktuar.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "barcode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "stockQty": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientId", "clientName", "sku", "barcode", "name", "category", "location", "stockQty", "lowStockThreshold", "weightKg", "unitPrice", "active", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Porosi e importuar nga kanalet online për picking, paketim dhe dërgim.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "orderNumber": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "externalRef": { "type": "string", "maxLength": 80 },
+        "channel": { "type": "string", "enum": ["Shopify", "WooCommerce", "Instagram", "Facebook", "TikTok Shop", "Manuale"] },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "customerEmail": { "type": "string", "maxLength": 200 },
+        "shippingAddress": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "courier": { "type": "string", "maxLength": 80 },
+        "courierId": { "type": "string", "maxLength": 128 },
+        "courierExternalId": { "type": "string", "maxLength": 120 },
+        "courierSyncStatus": { "type": "string", "enum": ["none", "pending", "synced", "failed"] },
+        "courierSyncError": { "type": "string", "maxLength": 300 },
+        "courierSyncedAt": { "type": "string", "format": "date-time" },
+        "trackingNumber": { "type": "string", "maxLength": 80 },
+        "codAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["new", "picking", "picking_done", "packed", "ready_to_ship", "shipped", "cancelled"] },
+        "boxType": { "type": "string", "enum": ["envelope", "small", "medium", "large", ""] },
+        "materialId": { "type": "string", "maxLength": 128 },
+        "materialName": { "type": "string", "maxLength": 120 },
+        "materialBarcode": { "type": "string", "maxLength": 64 },
+        "packagingCost": { "type": "number" },
+        "basePackFee": { "type": "number" },
+        "extraItemFee": { "type": "number" },
+        "totalPackFee": { "type": "number" },
+        "totalWeightKg": { "type": "number" },
+        "itemCount": { "type": "number" },
+        "totalUnits": { "type": "number" },
+        "itemsSummary": { "type": "string", "maxLength": 300 },
+        "manifestId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "pickedAt": { "type": "string", "format": "date-time" },
+        "packedAt": { "type": "string", "format": "date-time" },
+        "shippedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientId", "clientName", "orderNumber", "channel", "customerName", "customerPhone", "shippingAddress", "city", "courier", "trackingNumber", "codAmount", "status", "boxType", "packagingCost", "basePackFee", "extraItemFee", "totalPackFee", "totalWeightKg", "itemCount", "totalUnits", "itemsSummary", "createdAt", "updatedAt"]
+    },
+    "OrderItem": {
+      "title": "OrderItem",
+      "description": "Artikull brenda një porosie (subcollection).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 40 },
+        "quantity": { "type": "number" },
+        "pickedQty": { "type": "number" },
+        "scannedQty": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "unitPrice": { "type": "number" }
+      },
+      "required": ["ownerId", "productId", "sku", "barcode", "name", "location", "quantity", "pickedQty", "scannedQty", "weightKg", "unitPrice"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Regjistër i pandryshueshëm i lëvizjeve të stokut.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "productId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["inbound", "pack_deduct", "adjustment", "damage"] },
+        "delta": { "type": "number" },
+        "previousQty": { "type": "number" },
+        "newQty": { "type": "number" },
+        "referenceOrderId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientId", "productId", "sku", "productName", "type", "delta", "previousQty", "newQty", "reason", "createdAt"]
+    },
+    "CourierManifest": {
+      "title": "CourierManifest",
+      "description": "Dokumenti i dorëzimit të pakove te korrieri.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "manifestNumber": { "type": "string", "maxLength": 64 },
+        "courier": { "type": "string", "maxLength": 80 },
+        "driverName": { "type": "string", "maxLength": 120 },
+        "orderCount": { "type": "number" },
+        "totalWeightKg": { "type": "number" },
+        "totalCod": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "manifestNumber", "courier", "driverName", "orderCount", "totalWeightKg", "totalCod", "createdAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Faturë shërbimi paketimi dhe magazinimi për klientin.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "invoiceNumber": { "type": "string", "maxLength": 64 },
+        "periodLabel": { "type": "string", "maxLength": 80 },
+        "orderCount": { "type": "number" },
+        "extraItemsCount": { "type": "number" },
+        "storageUnits": { "type": "number" },
+        "basePackTotal": { "type": "number" },
+        "extraItemTotal": { "type": "number" },
+        "packagingTotal": { "type": "number" },
+        "storageTotal": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "vatAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "sent", "paid"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientId", "clientName", "invoiceNumber", "periodLabel", "orderCount", "extraItemsCount", "storageUnits", "basePackTotal", "extraItemTotal", "packagingTotal", "storageTotal", "subtotal", "vatAmount", "totalAmount", "status", "createdAt", "updatedAt"]
+    },
+    "PackagingMaterial": {
+      "title": "PackagingMaterial",
+      "description": "Materiale paketimi në magazinë (kuti, zarfa, ngjitëse, flluska, etiketa).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["box", "envelope", "tape", "wrap", "label", "other"] },
+        "unit": { "type": "string", "enum": ["pcs", "roll", "meter", "pack", "kg"] },
+        "dimensions": { "type": "string", "maxLength": 60 },
+        "stockQty": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "supplier": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "unit", "stockQty", "lowStockThreshold", "unitCost", "active", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Regjistër i pandryshueshëm i aktivitetit (skanime, ndryshime statusi, veprime të stafit).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["scan", "status", "inventory", "material", "client", "shipping", "billing", "system"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "entityLabel": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "metadata": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "actorUid", "actorEmail", "actorName", "category", "action", "entityType", "summary", "createdAt"]
+    },
+    "WarehouseLocation": {
+      "title": "WarehouseLocation",
+      "description": "Lokacion i strukturuar në magazinë (Zona, Korridori, Rafti, Niveli/Shelf, Kutia/Bin).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "zone": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "aisle": { "type": "string", "maxLength": 24 },
+        "rack": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "shelf": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "bin": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "type": { "type": "string", "enum": ["picking", "reserve", "packing", "receiving", "returns"] },
+        "capacity": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "code", "zone", "rack", "shelf", "bin", "type", "active", "createdAt", "updatedAt"]
+    },
+    "Courier": {
+      "title": "Courier",
+      "description": "Korrier i konfigurueshëm (p.sh. Maqedoni e Veriut) me konfigurim API dhe tarifa.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "country": { "type": "string", "enum": ["MK", "AL", "XK", "INTL"] },
+        "apiBaseUrl": { "type": "string", "maxLength": 300 },
+        "apiCreateOrderPath": { "type": "string", "maxLength": 200 },
+        "authType": { "type": "string", "enum": ["bearer", "api_key_header", "custom_header", "none"] },
+        "authHeaderName": { "type": "string", "maxLength": 64 },
+        "trackingFieldPath": { "type": "string", "maxLength": 120 },
+        "baseRateEur": { "type": "number" },
+        "perExtraKgEur": { "type": "number" },
+        "minDays": { "type": "number" },
+        "maxDays": { "type": "number" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "code", "country", "authType", "baseRateEur", "perExtraKgEur", "minDays", "maxDays", "active", "createdAt", "updatedAt"]
+    },
+    "CourierConnection": {
+      "title": "CourierConnection",
+      "description": "Lidhja private me API Token ndërmjet një biznesi klient dhe një korrieri (kargo).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "courierId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "courierName": { "type": "string", "maxLength": 80 },
+        "apiToken": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "accountCode": { "type": "string", "maxLength": 120 },
+        "autoSyncOrders": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientId", "clientName", "courierId", "courierName", "apiToken", "autoSyncOrders", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Profili privat i operatorit të loguar."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "ClientBusiness" },
+      "description": "Llogaritë e bizneseve kliente të magazinës."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "Product" },
+      "description": "Produktet dhe stoku për çdo klient."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "Order" },
+      "description": "Porositë e importuara për picking, paketim dhe dërgim."
+    },
+    "/orders/{orderId}/items/{itemId}": {
+      "schema": { "$ref": "OrderItem" },
+      "description": "Artikujt e porosisë (nënkoleksion për shkallëzueshmëri)."
+    },
+    "/stockMovements/{movementId}": {
+      "schema": { "$ref": "StockMovement" },
+      "description": "Historiku i pandryshueshëm i hyrje-daljeve të stokut."
+    },
+    "/manifests/{manifestId}": {
+      "schema": { "$ref": "CourierManifest" },
+      "description": "Listat e dorëzimit të korrierëve."
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "Invoice" },
+      "description": "Faturat e llogaritura për shërbimet e paketimit."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "PackagingMaterial" },
+      "description": "Materialet e paketimit në magazinë të menaxhuara nga administratori."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "AuditLog" },
+      "description": "Regjistër i pandryshueshëm i aktivitetit për administratorët dhe stafin."
+    },
+    "/warehouseLocations/{locationId}": {
+      "schema": { "$ref": "WarehouseLocation" },
+      "description": "Lokacionet strukturore të magazinës (zona, korridori, rafti, niveli, bin)."
+    },
+    "/couriers/{courierId}": {
+      "schema": { "$ref": "Courier" },
+      "description": "Korrierët dhe konfigurimi i lidhjeve API (përfshirë Maqedoninë e Veriut)."
+    },
+    "/courierConnections/{connectionId}": {
+      "schema": { "$ref": "CourierConnection" },
+      "description": "Lidhjet private me API token ndërmjet bizneseve dhe korrierëve."
+    }
+  }
+}

@@ -1,0 +1,813 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Hardened Primitives ===
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && request.auth.token.email in ['hlucianoo093@gmail.com', 'hamidlusjani51@gmail.com'];
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isNum(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isOptTime(data, key) {
+      return !(key in data) || data[key] == null || data[key] is timestamp;
+    }
+
+    function isValidChannelList(list) {
+      return list is list && list.size() >= 1 && list.size() <= 6
+        && list[0] is string && list[0].size() <= 40
+        && list.hasOnly(['Shopify', 'WooCommerce', 'Instagram', 'Facebook', 'TikTok Shop', 'Manuale']);
+    }
+
+    function isOptChannelList(data, key) {
+      return !(key in data) || isValidChannelList(data[key]);
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function currentUserData() {
+      return get(userDocPath()).data;
+    }
+
+    function isApprovedClient() {
+      return isSignedIn()
+        && exists(userDocPath())
+        && currentUserData().role == 'client'
+        && currentUserData().approvalStatus == 'approved'
+        && ('clientId' in currentUserData())
+        && currentUserData().clientId is string
+        && currentUserData().clientId.size() >= 1;
+    }
+
+    function myClientId() {
+      return currentUserData().clientId;
+    }
+
+    function myWarehouseOwnerId() {
+      return currentUserData().warehouseOwnerId;
+    }
+
+    function ownsClientAfter(clientId) {
+      return isAdmin() || getAfter(/databases/$(database)/documents/clients/$(clientId)).data.ownerId == request.auth.uid;
+    }
+
+    // === Validation Blueprints ===
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'warehouseName', 'role',
+          'approvalStatus', 'businessName', 'contactPerson', 'phone',
+          'address', 'channels', 'defaultCourier', 'clientId',
+          'warehouseOwnerId', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isStr(data.displayName, 1, 120)
+        && isStr(data.email, 3, 200)
+        && isOptStr(data, 'warehouseName', 120)
+        && data.role in ['client', 'operator', 'admin']
+        && (data.role != 'admin' || isAdmin())
+        && (!('approvalStatus' in data) || data.approvalStatus in ['pending', 'approved', 'rejected'])
+        && isOptStr(data, 'businessName', 120)
+        && isOptStr(data, 'contactPerson', 120)
+        && isOptStr(data, 'phone', 40)
+        && isOptStr(data, 'address', 240)
+        && isOptChannelList(data, 'channels')
+        && isOptStr(data, 'defaultCourier', 80)
+        && isOptStr(data, 'clientId', 128)
+        && isOptStr(data, 'warehouseOwnerId', 128)
+        && isOptStr(data, 'notes', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'email', 'phone', 'channels', 'defaultCourier',
+          'basePackFee', 'extraItemFee', 'storageFeePerUnit',
+          'boxFeeSmall', 'boxFeeMedium', 'boxFeeLarge', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'businessUid', 'name', 'contactPerson', 'email', 'phone', 'address', 'channels', 'defaultCourier',
+          'basePackFee', 'extraItemFee', 'storageFeePerUnit',
+          'boxFeeSmall', 'boxFeeMedium', 'boxFeeLarge', 'active', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isOptStr(data, 'businessUid', 128)
+        && isStr(data.name, 2, 120)
+        && isOptStr(data, 'contactPerson', 120)
+        && isStr(data.email, 3, 200)
+        && isStr(data.phone, 0, 40)
+        && isOptStr(data, 'address', 240)
+        && isValidChannelList(data.channels)
+        && isStr(data.defaultCourier, 0, 80)
+        && isNum(data.basePackFee, 0, 1000)
+        && isNum(data.extraItemFee, 0, 1000)
+        && isNum(data.storageFeePerUnit, 0, 500)
+        && isNum(data.boxFeeSmall, 0, 500)
+        && isNum(data.boxFeeMedium, 0, 500)
+        && isNum(data.boxFeeLarge, 0, 500)
+        && data.active is bool
+        && isOptStr(data, 'notes', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'ownerId', 'clientId', 'clientName', 'sku', 'barcode', 'name',
+          'category', 'location', 'stockQty', 'lowStockThreshold',
+          'weightKg', 'unitPrice', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'clientId', 'clientName', 'sku', 'barcode', 'name',
+          'category', 'location', 'stockQty', 'lowStockThreshold',
+          'weightKg', 'unitPrice', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.clientId)
+        && isStr(data.clientName, 1, 120)
+        && isStr(data.sku, 2, 64)
+        && isStr(data.barcode, 4, 64)
+        && isStr(data.name, 2, 160)
+        && isStr(data.category, 0, 80)
+        && isStr(data.location, 2, 40)
+        && isNum(data.stockQty, 0, 1000000)
+        && isNum(data.lowStockThreshold, 0, 100000)
+        && isNum(data.weightKg, 0, 1000)
+        && isNum(data.unitPrice, 0, 1000000)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderStatus(s) {
+      return s in ['new', 'picking', 'picking_done', 'packed', 'ready_to_ship', 'shipped', 'cancelled'];
+    }
+
+    function isValidChannel(c) {
+      return c in ['Shopify', 'WooCommerce', 'Instagram', 'Facebook', 'TikTok Shop', 'Manuale'];
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'ownerId', 'clientId', 'clientName', 'orderNumber', 'channel',
+          'customerName', 'customerPhone', 'shippingAddress', 'city',
+          'courier', 'trackingNumber', 'codAmount', 'status', 'boxType',
+          'packagingCost', 'basePackFee', 'extraItemFee', 'totalPackFee',
+          'totalWeightKg', 'itemCount', 'totalUnits', 'itemsSummary',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'clientId', 'clientName', 'orderNumber', 'externalRef', 'channel',
+          'customerName', 'customerPhone', 'customerEmail', 'shippingAddress', 'city',
+          'courier', 'courierId', 'courierExternalId', 'courierSyncStatus',
+          'courierSyncError', 'courierSyncedAt',
+          'trackingNumber', 'codAmount', 'status', 'boxType',
+          'materialId', 'materialName', 'materialBarcode',
+          'packagingCost', 'basePackFee', 'extraItemFee', 'totalPackFee',
+          'totalWeightKg', 'itemCount', 'totalUnits', 'itemsSummary',
+          'manifestId', 'notes', 'pickedAt', 'packedAt', 'shippedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.clientId)
+        && isStr(data.clientName, 1, 120)
+        && isStr(data.orderNumber, 2, 64)
+        && isOptStr(data, 'externalRef', 80)
+        && isValidChannel(data.channel)
+        && isStr(data.customerName, 2, 140)
+        && isStr(data.customerPhone, 0, 40)
+        && isOptStr(data, 'customerEmail', 200)
+        && isStr(data.shippingAddress, 2, 240)
+        && isStr(data.city, 2, 80)
+        && isStr(data.courier, 0, 80)
+        && isOptStr(data, 'courierId', 128)
+        && isOptStr(data, 'courierExternalId', 120)
+        && (!('courierSyncStatus' in data) || data.courierSyncStatus in ['none', 'pending', 'synced', 'failed'])
+        && isOptStr(data, 'courierSyncError', 300)
+        && isOptTime(data, 'courierSyncedAt')
+        && isStr(data.trackingNumber, 0, 80)
+        && isNum(data.codAmount, 0, 1000000)
+        && isValidOrderStatus(data.status)
+        && data.boxType in ['envelope', 'small', 'medium', 'large', '']
+        && isOptStr(data, 'materialId', 128)
+        && isOptStr(data, 'materialName', 120)
+        && isOptStr(data, 'materialBarcode', 64)
+        && isNum(data.packagingCost, 0, 10000)
+        && isNum(data.basePackFee, 0, 10000)
+        && isNum(data.extraItemFee, 0, 10000)
+        && isNum(data.totalPackFee, 0, 50000)
+        && isNum(data.totalWeightKg, 0, 10000)
+        && isNum(data.itemCount, 0, 500)
+        && isNum(data.totalUnits, 0, 50000)
+        && isStr(data.itemsSummary, 0, 300)
+        && isOptStr(data, 'manifestId', 128)
+        && isOptStr(data, 'notes', 500)
+        && isOptTime(data, 'pickedAt')
+        && isOptTime(data, 'packedAt')
+        && isOptTime(data, 'shippedAt')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'productId', 'sku', 'barcode', 'name',
+          'location', 'quantity', 'pickedQty', 'scannedQty', 'weightKg', 'unitPrice'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'productId', 'sku', 'barcode', 'name',
+          'location', 'quantity', 'pickedQty', 'scannedQty', 'weightKg', 'unitPrice'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.productId)
+        && isStr(data.sku, 1, 64)
+        && isStr(data.barcode, 1, 64)
+        && isStr(data.name, 1, 160)
+        && isStr(data.location, 1, 40)
+        && isNum(data.quantity, 1, 10000)
+        && isNum(data.pickedQty, 0, 10000)
+        && isNum(data.scannedQty, 0, 10000)
+        && isNum(data.weightKg, 0, 1000)
+        && isNum(data.unitPrice, 0, 1000000);
+    }
+
+    function isValidStockMovement(data) {
+      return data.keys().hasAll([
+          'ownerId', 'clientId', 'productId', 'sku', 'productName',
+          'type', 'delta', 'previousQty', 'newQty', 'reason', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'clientId', 'productId', 'sku', 'productName',
+          'type', 'delta', 'previousQty', 'newQty', 'referenceOrderId', 'reason', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.clientId)
+        && isValidId(data.productId)
+        && isStr(data.sku, 1, 64)
+        && isStr(data.productName, 1, 160)
+        && data.type in ['inbound', 'pack_deduct', 'adjustment', 'damage']
+        && isNum(data.delta, -1000000, 1000000)
+        && isNum(data.previousQty, 0, 1000000)
+        && isNum(data.newQty, 0, 1000000)
+        && isOptStr(data, 'referenceOrderId', 128)
+        && isStr(data.reason, 0, 240)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidManifest(data) {
+      return data.keys().hasAll([
+          'ownerId', 'manifestNumber', 'courier', 'driverName',
+          'orderCount', 'totalWeightKg', 'totalCod', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'manifestNumber', 'courier', 'driverName',
+          'orderCount', 'totalWeightKg', 'totalCod', 'notes', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && isStr(data.manifestNumber, 2, 64)
+        && isStr(data.courier, 2, 80)
+        && isStr(data.driverName, 1, 120)
+        && isNum(data.orderCount, 1, 5000)
+        && isNum(data.totalWeightKg, 0, 100000)
+        && isNum(data.totalCod, 0, 10000000)
+        && isOptStr(data, 'notes', 300)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll([
+          'ownerId', 'clientId', 'clientName', 'invoiceNumber', 'periodLabel',
+          'orderCount', 'extraItemsCount', 'storageUnits',
+          'basePackTotal', 'extraItemTotal', 'packagingTotal', 'storageTotal',
+          'subtotal', 'vatAmount', 'totalAmount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'clientId', 'clientName', 'invoiceNumber', 'periodLabel',
+          'orderCount', 'extraItemsCount', 'storageUnits',
+          'basePackTotal', 'extraItemTotal', 'packagingTotal', 'storageTotal',
+          'subtotal', 'vatAmount', 'totalAmount', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.clientId)
+        && isStr(data.clientName, 1, 120)
+        && isStr(data.invoiceNumber, 2, 64)
+        && isStr(data.periodLabel, 2, 80)
+        && isNum(data.orderCount, 0, 100000)
+        && isNum(data.extraItemsCount, 0, 500000)
+        && isNum(data.storageUnits, 0, 10000000)
+        && isNum(data.basePackTotal, 0, 10000000)
+        && isNum(data.extraItemTotal, 0, 10000000)
+        && isNum(data.packagingTotal, 0, 10000000)
+        && isNum(data.storageTotal, 0, 10000000)
+        && isNum(data.subtotal, 0, 50000000)
+        && isNum(data.vatAmount, 0, 20000000)
+        && isNum(data.totalAmount, 0, 70000000)
+        && data.status in ['draft', 'sent', 'paid']
+        && isOptStr(data, 'notes', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaterial(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'unit', 'stockQty',
+          'lowStockThreshold', 'unitCost', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'sku', 'barcode', 'category', 'unit', 'dimensions',
+          'stockQty', 'lowStockThreshold', 'unitCost', 'supplier',
+          'active', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isStr(data.name, 2, 120)
+        && isOptStr(data, 'sku', 64)
+        && isOptStr(data, 'barcode', 64)
+        && data.category in ['box', 'envelope', 'tape', 'wrap', 'label', 'other']
+        && data.unit in ['pcs', 'roll', 'meter', 'pack', 'kg']
+        && isOptStr(data, 'dimensions', 60)
+        && isNum(data.stockQty, 0, 1000000)
+        && isNum(data.lowStockThreshold, 0, 100000)
+        && isNum(data.unitCost, 0, 10000)
+        && isOptStr(data, 'supplier', 120)
+        && data.active is bool
+        && isOptStr(data, 'notes', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'actorUid', 'actorEmail', 'actorName',
+          'category', 'action', 'entityType', 'summary', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'actorUid', 'actorEmail', 'actorName',
+          'category', 'action', 'entityType', 'entityId', 'entityLabel',
+          'summary', 'metadata', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.actorUid)
+        && isStr(data.actorEmail, 3, 200)
+        && isStr(data.actorName, 1, 120)
+        && data.category in ['scan', 'status', 'inventory', 'material', 'client', 'shipping', 'billing', 'system']
+        && isStr(data.action, 2, 80)
+        && isStr(data.entityType, 2, 40)
+        && isOptStr(data, 'entityId', 128)
+        && isOptStr(data, 'entityLabel', 120)
+        && isStr(data.summary, 1, 300)
+        && isOptStr(data, 'metadata', 400)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWarehouseLocation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'code', 'zone', 'rack', 'shelf', 'bin',
+          'type', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'code', 'zone', 'aisle', 'rack', 'shelf', 'bin',
+          'type', 'capacity', 'notes', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isStr(data.code, 2, 40)
+        && isStr(data.zone, 1, 24)
+        && isOptStr(data, 'aisle', 24)
+        && isStr(data.rack, 1, 24)
+        && isStr(data.shelf, 1, 24)
+        && isStr(data.bin, 1, 24)
+        && data.type in ['picking', 'reserve', 'packing', 'receiving', 'returns']
+        && (!('capacity' in data) || isNum(data.capacity, 0, 1000000))
+        && isOptStr(data, 'notes', 300)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourier(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'code', 'country', 'authType',
+          'baseRateEur', 'perExtraKgEur', 'minDays', 'maxDays',
+          'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'code', 'country',
+          'apiBaseUrl', 'apiCreateOrderPath', 'authType', 'authHeaderName', 'trackingFieldPath',
+          'baseRateEur', 'perExtraKgEur', 'minDays', 'maxDays',
+          'active', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isStr(data.name, 2, 80)
+        && isStr(data.code, 1, 16)
+        && data.country in ['MK', 'AL', 'XK', 'INTL']
+        && isOptStr(data, 'apiBaseUrl', 300)
+        && isOptStr(data, 'apiCreateOrderPath', 200)
+        && data.authType in ['bearer', 'api_key_header', 'custom_header', 'none']
+        && isOptStr(data, 'authHeaderName', 64)
+        && isOptStr(data, 'trackingFieldPath', 120)
+        && isNum(data.baseRateEur, 0, 1000)
+        && isNum(data.perExtraKgEur, 0, 1000)
+        && isNum(data.minDays, 0, 60)
+        && isNum(data.maxDays, 0, 90)
+        && data.active is bool
+        && isOptStr(data, 'notes', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourierConnection(data) {
+      return data.keys().hasAll([
+          'ownerId', 'clientId', 'clientName', 'courierId', 'courierName',
+          'apiToken', 'autoSyncOrders', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'clientId', 'clientName', 'courierId', 'courierName',
+          'apiToken', 'accountCode', 'autoSyncOrders', 'active',
+          'lastSyncedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.clientId)
+        && isStr(data.clientName, 1, 120)
+        && isValidId(data.courierId)
+        && isStr(data.courierName, 1, 80)
+        && isStr(data.apiToken, 1, 500)
+        && isOptStr(data, 'accountCode', 120)
+        && data.autoSyncOrders is bool
+        && data.active is bool
+        && isOptTime(data, 'lastSyncedAt')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // === 1. Users (PII isolated to owner or admin) ===
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().role == 'admin')
+          || (
+            isSignedIn()
+            && incoming().role == 'client'
+            && incoming().approvalStatus == 'pending'
+            && (!('clientId' in incoming()) || incoming().clientId == '')
+            && (!('warehouseOwnerId' in incoming()) || incoming().warehouseOwnerId == '')
+          )
+        );
+      allow update: if isSignedIn() && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (
+          isVerified()
+          && incoming().role == existing().role
+          && (!('approvalStatus' in existing()) || incoming().approvalStatus == existing().approvalStatus)
+          && (!('clientId' in existing()) || incoming().clientId == existing().clientId)
+          && (!('warehouseOwnerId' in existing()) || incoming().warehouseOwnerId == existing().warehouseOwnerId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'warehouseName', 'businessName', 'contactPerson',
+            'phone', 'address', 'channels', 'defaultCourier', 'updatedAt'
+          ])
+        ));
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // === 2. Clients (Multi-store accounts) ===
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && isSignedIn()
+        && (isAdmin() || existing().ownerId == request.auth.uid || (isApprovedClient() && clientId == myClientId()));
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(clientId)
+        && isValidClient(incoming())
+        && (isAdmin() || existing().ownerId == request.auth.uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessUid', 'name', 'contactPerson', 'email', 'phone', 'address', 'channels',
+          'defaultCourier', 'basePackFee', 'extraItemFee', 'storageFeePerUnit',
+          'boxFeeSmall', 'boxFeeMedium', 'boxFeeLarge', 'active', 'notes', 'updatedAt'
+        ]));
+      allow delete: if isVerified() && isValidId(clientId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // === 3. Products & Inventory ===
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isSignedIn()
+        && (isAdmin() || existing().ownerId == request.auth.uid || (isApprovedClient() && existing().clientId == myClientId()));
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.ownerId == request.auth.uid || (isApprovedClient() && resource.data.clientId == myClientId()));
+      allow create: if isVerified() && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsClientAfter(incoming().clientId);
+      allow update: if isVerified() && isValidId(productId)
+        && isValidProduct(incoming())
+        && (isAdmin() || existing().ownerId == request.auth.uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().clientId == existing().clientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['stockQty', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'sku', 'barcode', 'name', 'category', 'location', 'stockQty',
+            'lowStockThreshold', 'weightKg', 'unitPrice', 'active', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified() && isValidId(productId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // === 4. Orders ===
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn()
+        && (isAdmin() || existing().ownerId == request.auth.uid || (isApprovedClient() && existing().clientId == myClientId()));
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.ownerId == request.auth.uid || (isApprovedClient() && resource.data.clientId == myClientId()));
+      allow create: if isVerified() && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().ownerId == request.auth.uid && ownsClientAfter(incoming().clientId))
+          || (
+            isApprovedClient()
+            && incoming().clientId == myClientId()
+            && incoming().ownerId == myWarehouseOwnerId()
+            && incoming().status == 'new'
+            && incoming().trackingNumber == ''
+            && incoming().boxType == ''
+            && incoming().packagingCost == 0
+          )
+        );
+      allow update: if isVerified() && isValidId(orderId)
+        && isValidOrder(incoming())
+        && (isAdmin() || existing().ownerId == request.auth.uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().clientId == existing().clientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (
+          !(existing().status in ['shipped', 'cancelled']) && (
+            // Action: picking transition
+            (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'pickedAt', 'updatedAt'])) ||
+            // Action: packing confirmation & label creation
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'boxType', 'materialId', 'materialName', 'materialBarcode',
+              'packagingCost', 'totalPackFee', 'totalWeightKg', 'trackingNumber',
+              'courier', 'packedAt', 'updatedAt'
+            ])) ||
+            // Action: handover to courier / manifest assignment
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'manifestId', 'shippedAt', 'trackingNumber', 'courier', 'updatedAt'
+            ])) ||
+            // Action: courier API sync update
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+              'courierId', 'courierExternalId', 'courierSyncStatus',
+              'courierSyncError', 'courierSyncedAt', 'trackingNumber', 'courier', 'updatedAt'
+            ])) ||
+            // Action: edit notes / customer details prior to shipping
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+              'customerName', 'customerPhone', 'customerEmail', 'shippingAddress',
+              'city', 'courier', 'codAmount', 'notes', 'status', 'updatedAt'
+            ]))
+          )
+        ));
+      allow delete: if isVerified() && isValidId(orderId)
+        && (isAdmin() || (existing().ownerId == request.auth.uid && existing().status in ['new', 'cancelled']));
+
+      // === 4b. Order Line Items Subcollection (Master Gate) ===
+      match /items/{itemId} {
+        allow get: if isValidId(orderId) && isValidId(itemId) && isSignedIn()
+          && (
+            isAdmin()
+            || get(/databases/$(database)/documents/orders/$(orderId)).data.ownerId == request.auth.uid
+            || (isApprovedClient() && get(/databases/$(database)/documents/orders/$(orderId)).data.clientId == myClientId())
+          );
+        allow list: if isSignedIn()
+          && (
+            isAdmin()
+            || get(/databases/$(database)/documents/orders/$(orderId)).data.ownerId == request.auth.uid
+            || (isApprovedClient() && get(/databases/$(database)/documents/orders/$(orderId)).data.clientId == myClientId())
+          );
+        allow create: if isVerified() && isValidId(orderId) && isValidId(itemId)
+          && isValidOrderItem(incoming())
+          && (
+            (incoming().ownerId == request.auth.uid && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.ownerId == request.auth.uid)
+            || (
+              isApprovedClient()
+              && incoming().ownerId == myWarehouseOwnerId()
+              && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.clientId == myClientId()
+            )
+          );
+        allow update: if isVerified() && isValidId(orderId) && isValidId(itemId)
+          && isValidOrderItem(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().productId == existing().productId
+          && (isAdmin() || (
+            get(/databases/$(database)/documents/orders/$(orderId)).data.ownerId == request.auth.uid
+            && !(get(/databases/$(database)/documents/orders/$(orderId)).data.status in ['shipped', 'cancelled'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['pickedQty', 'scannedQty'])
+          ));
+        allow delete: if isVerified() && isValidId(orderId) && isValidId(itemId)
+          && (isAdmin() || (
+            get(/databases/$(database)/documents/orders/$(orderId)).data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/orders/$(orderId)).data.status == 'new'
+          ));
+      }
+    }
+
+    // === 5. Stock Movements (Append-only Audit Log — Warehouse only) ===
+    match /stockMovements/{movementId} {
+      allow get: if isValidId(movementId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(movementId)
+        && isValidStockMovement(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin() && isValidId(movementId);
+    }
+
+    // === 6. Courier Manifests (Append-only Handover Docs — Warehouse only) ===
+    match /manifests/{manifestId} {
+      allow get: if isValidId(manifestId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(manifestId)
+        && isValidManifest(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin() && isValidId(manifestId);
+    }
+
+    // === 7. Invoices ===
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && isSignedIn()
+        && (isAdmin() || existing().ownerId == request.auth.uid || (isApprovedClient() && existing().clientId == myClientId()));
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.ownerId == request.auth.uid || (isApprovedClient() && resource.data.clientId == myClientId()));
+      allow create: if isVerified() && isValidId(invoiceId)
+        && isValidInvoice(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsClientAfter(incoming().clientId);
+      allow update: if isVerified() && isValidId(invoiceId)
+        && isValidInvoice(incoming())
+        && (isAdmin() || existing().ownerId == request.auth.uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().clientId == existing().clientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (
+          existing().status != 'paid'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+        ));
+      allow delete: if isVerified() && isValidId(invoiceId)
+        && (isAdmin() || (existing().ownerId == request.auth.uid && existing().status == 'draft'));
+    }
+
+    // === 8. Packaging Materials (Admin-managed warehouse supplies) ===
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isAdmin() && isValidId(materialId)
+        && isValidMaterial(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(materialId)
+        && isValidMaterial(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(materialId);
+    }
+
+    // === 9. Activity Audit Logs (Append-only immutable trail for Admin & Staff) ===
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn()
+        && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // === 10. Warehouse Locations (Zone / Aisle / Rack / Shelf / Bin) ===
+    match /warehouseLocations/{locationId} {
+      allow get: if isValidId(locationId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(locationId)
+        && isValidWarehouseLocation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(locationId)
+        && isValidWarehouseLocation(incoming())
+        && (isAdmin() || existing().ownerId == request.auth.uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerified() && isValidId(locationId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // === 11. Couriers & API Configuration (North Macedonia + International) ===
+    match /couriers/{courierId} {
+      allow get: if isValidId(courierId) && isSignedIn()
+        && (isAdmin() || existing().ownerId == request.auth.uid || (isApprovedClient() && existing().ownerId == myWarehouseOwnerId()));
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.ownerId == request.auth.uid || (isApprovedClient() && resource.data.ownerId == myWarehouseOwnerId()));
+      allow create: if isVerified() && isValidId(courierId)
+        && isValidCourier(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(courierId)
+        && isValidCourier(incoming())
+        && (isAdmin() || existing().ownerId == request.auth.uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerified() && isValidId(courierId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // === 12. Business ↔ Courier API Token Connections (Strict isolation) ===
+    match /courierConnections/{connectionId} {
+      allow get: if isValidId(connectionId) && isVerified()
+        && (isAdmin() || existing().ownerId == request.auth.uid || (isApprovedClient() && existing().clientId == myClientId()));
+      allow list: if isVerified()
+        && (isAdmin() || resource.data.ownerId == request.auth.uid || (isApprovedClient() && resource.data.clientId == myClientId()));
+      allow create: if isVerified() && isValidId(connectionId)
+        && isValidCourierConnection(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsClientAfter(incoming().clientId);
+      allow update: if isVerified() && isValidId(connectionId)
+        && isValidCourierConnection(incoming())
+        && (isAdmin() || existing().ownerId == request.auth.uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().clientId == existing().clientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerified() && isValidId(connectionId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+  }
+}
